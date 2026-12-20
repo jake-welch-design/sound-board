@@ -422,7 +422,7 @@ function soundPad(sound) {
   item.toggle = () => (voice ? stop() : item.play());
   item.isPlaying = () => !!voice;
   item.setGain = (value) => voice?.gain?.gain.setTargetAtTime(value, mixer.ctx.currentTime, 0.02);
-  pad.onclick = () => (editing ? select(item) : item.toggle());
+  pad.onclick = () => (editing ? select(item) : item.play()) // tapping again restarts;
   return pad;
 }
 
