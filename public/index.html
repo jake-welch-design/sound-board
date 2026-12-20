@@ -150,11 +150,11 @@ function render() {
 
 async function start() {
   try {
-    const res = await fetch('/api/library');
+    const res = await fetch('library.json', { cache: 'no-cache' });
     if (!res.ok) throw new Error(res.status);
     library = await res.json();
   } catch {
-    grid.replaceChildren(el('p', 'note warning', "Couldn't load your sounds. Check that the server is running, then refresh."));
+    grid.replaceChildren(el('p', 'note warning', "Couldn't load your sounds. Check your connection, then refresh."));
     back.hidden = true;
     return;
   }
