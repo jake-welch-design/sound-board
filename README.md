@@ -23,6 +23,15 @@ Map folder names to display names in `categories.json`:
 Categories appear in the order listed. Folders that aren't listed come after,
 alphabetically, under their folder name.
 
+## Editing sounds
+
+Inside a category, tap **Edit** (top right), then a sound. Drag the two handles to
+set where it starts (attack) and stops (cutoff), and set its gain. Tap **Done** to
+go back to playing. **Reset** undoes a sound's edits.
+
+Edits are saved in the browser you make them in. The mp3 files aren't changed, and
+other devices and visitors don't see your edits.
+
 ## Microphone
 
 The bar at the bottom of every page turns the mic on and off. While it's on, your

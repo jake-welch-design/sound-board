@@ -6,117 +6,163 @@
 <title>Sound Board</title>
 <link rel="icon" href="data:,">
 <style>
-  @property --progress { syntax: "<number>"; inherits: true; initial-value: 0; }
-  :root { color-scheme: light; --text: #26272b; --muted: #62646c; --red: #d9382c; }
+  :root {
+    color-scheme: light;
+    --bg: #e2e6ee; --text: #3d4457; --muted: #596075; --red: #b92d23;
+    --light: rgb(255 255 255 / .75); --shade: rgb(150 163 192 / .5);
+    --raised: -5px -5px 10px var(--light), 5px 5px 10px var(--shade);
+    --pressed: inset 4px 4px 9px var(--shade), inset -4px -4px 9px var(--light);
+  }
   * { box-sizing: border-box; }
   body {
-    margin: 0; min-height: 100dvh; background: #fff; color: var(--text);
-    font: 600 1rem/1.25 ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
+    margin: 0; min-height: 100dvh; background: var(--bg); color: var(--text);
+    font: 500 1rem/1.3 ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
   }
   header {
     position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 14px;
-    padding: calc(12px + env(safe-area-inset-top)) 16px 12px; background: #fff;
+    padding: calc(16px + env(safe-area-inset-top)) 20px 12px;
+    background: var(--bg); box-shadow: 0 8px 10px var(--bg);
   }
   header[hidden] { display: none; }
-  h1 { margin: 0; min-width: 0; font-size: 1.375rem; line-height: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  h1 { margin: 0; min-width: 0; font-size: 1.125rem; font-weight: 600; line-height: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-  /* Raised controls: a rim lit from above, with a slightly domed face set into it. */
-  .pad, #mic, #back {
-    --rim: linear-gradient(#fafafa, #a9abb3);
-    --face: linear-gradient(#ececef, #fff 65%);
-    position: relative; isolation: isolate; border: 0; background: var(--rim); color: inherit;
-    box-shadow: 0 1px 2px rgb(0 0 0 / .3), 0 7px 14px rgb(0 0 0 / .16);
-    font: inherit; text-decoration: none; cursor: pointer;
+  /* Everything is the page color; light and shadow alone make the shapes. */
+  .pad, #mic, .small {
+    border: 0; background: var(--bg); color: inherit; box-shadow: var(--raised);
+    font: inherit; text-decoration: none; cursor: pointer; transition: box-shadow .15s;
     touch-action: manipulation; -webkit-tap-highlight-color: transparent;
   }
-  .pad::before, #mic::before, #back::before {
-    content: ""; position: absolute; inset: var(--rim-width); z-index: -1; border-radius: inherit;
-    background: var(--face); box-shadow: 0 0 0 1px rgb(0 0 0 / .12), inset 0 -2px 3px #fff;
-  }
-  .pad:active, .pad.playing, #mic:active, #mic[aria-pressed="true"], #back:active {
-    box-shadow: 0 1px 2px rgb(0 0 0 / .3);
-  }
-  .pad:active::before, .pad.playing::before, #mic:active::before, #mic[aria-pressed="true"]::before, #back:active::before {
-    box-shadow: 0 0 0 1px rgb(0 0 0 / .18), inset 0 4px 9px rgb(0 0 0 / .2);
-  }
+  .pad:active, .pad.playing, #mic:active, #mic[aria-pressed="true"], .small:active, #edit[aria-pressed="true"] { box-shadow: var(--pressed); }
 
-  #back { --rim-width: 3px; flex: none; min-height: 44px; padding: 12px 20px; border-radius: 22px; }
+  .small { position: relative; flex: none; padding: 6px 14px; border-radius: 16px; font-size: .875rem; line-height: 20px; }
+  .small::after { content: ""; position: absolute; inset: -6px; } /* finger-sized tap area */
+  #edit { margin-left: auto; }
   main {
-    display: grid; gap: 22px 18px; max-width: 1200px; margin: 0 auto;
-    grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
-    padding: 18px 16px calc(160px + env(safe-area-inset-bottom));
+    display: grid; gap: 28px 24px; max-width: 1200px; margin: 0 auto;
+    grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr));
+    padding: 20px 24px calc(var(--dock-height, 130px) + 28px);
   }
-  header[hidden] + main { padding-top: calc(24px + env(safe-area-inset-top)); }
+  header[hidden] + main { padding-top: calc(32px + env(safe-area-inset-top)); }
   .pad {
-    --rim: linear-gradient(hsl(var(--hue) 90% 84%), hsl(var(--hue) 72% 46%));
-    --rim-width: 11px;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-    width: 100%; max-width: 190px; aspect-ratio: 1; justify-self: center;
-    padding: 24px; border-radius: 50%; text-align: center;
+    position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    width: 100%; max-width: 180px; aspect-ratio: 1; justify-self: center;
+    padding: 18px; border-radius: 50%; text-align: center;
   }
   .pad span {
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden;
     max-width: 100%; overflow-wrap: anywhere;
   }
-  .pad small { font-size: .875rem; font-weight: 500; color: var(--muted); }
+  .pad small { font-size: .875rem; color: var(--red); }
   .pad small:empty { display: none; }
-  /* While playing, the rim fills clockwise to show progress. */
-  .pad i { position: absolute; inset: 0; z-index: -2; border-radius: 50%; }
+  /* While playing, a thin ring fills clockwise to show progress. */
   .pad.playing i {
-    background: conic-gradient(hsl(var(--hue) 75% 38%) calc(var(--progress) * 360deg), #e3e4e8 0);
-    transition: --progress .25s linear;
+    position: absolute; inset: 0; border-radius: 50%;
+    background: conic-gradient(var(--muted) calc(var(--progress, 0) * 360deg), transparent 0);
+    -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+    mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
   }
-  :focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
-  .note { grid-column: 1 / -1; margin: 0; color: var(--muted); font-weight: 500; line-height: 1.5; }
-  .warning { color: #a33c00; }
+  :focus-visible { outline: 2px solid var(--muted); outline-offset: 4px; }
+  .pad.selected { outline: 2px solid var(--muted); outline-offset: 3px; }
+  .pad { scroll-margin: 90px 0 calc(var(--dock-height, 130px) + 20px); }
+  main.categories { grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); }
+  .categories .pad { max-width: none; aspect-ratio: auto; min-height: 84px; border-radius: 24px; }
+  @media (max-width: 600px) {
+    main.sounds { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 14px; padding-inline: 18px; }
+    .sounds .pad { padding: 9px; font-size: .8125rem; line-height: 1.2; }
+    .sounds .pad small { font-size: .75rem; }
+  }
+  .note { grid-column: 1 / -1; margin: 0; color: var(--muted); line-height: 1.5; }
+  .warning { color: var(--red); }
 
   #dock {
-    position: fixed; inset: auto 0 0; z-index: 1; background: #fff; border-top: 1px solid #dcdde1;
-    padding: 12px 16px calc(14px + env(safe-area-inset-bottom));
+    position: fixed; inset: auto 0 0; z-index: 1; background: var(--bg); box-shadow: 0 -8px 10px var(--bg);
+    padding: 12px 24px calc(20px + env(safe-area-inset-bottom));
   }
-  #dock > div { display: flex; align-items: center; gap: 20px; max-width: 1168px; margin: 0 auto; }
-  #mic {
-    --rim-width: 6px;
-    flex: none; width: 88px; height: 88px; padding: 0; border-radius: 50%; font-size: .9375rem;
-  }
-  #mic[aria-pressed="true"] {
-    --rim: linear-gradient(#ffb3ab, #b3221a); --face: linear-gradient(#cf3226, #dc4337); color: #fff;
-  }
-  #mic[aria-pressed="true"]::before { box-shadow: 0 0 0 1px rgb(0 0 0 / .25), inset 0 4px 9px rgb(0 0 0 / .3); }
+  #mic-bar { display: flex; align-items: center; gap: 24px; max-width: 1152px; margin: 0 auto; }
+  #mic { flex: none; width: 80px; height: 80px; padding: 0; border-radius: 50%; font-size: .9375rem; }
+  #mic[aria-pressed="true"] { color: var(--red); font-weight: 600; }
   #gain-control { flex: 1; min-width: 0; max-width: 420px; font-size: .9375rem; }
   #gain-control label { display: flex; justify-content: space-between; }
-  #gain { display: block; width: 100%; height: 36px; margin: 0; background: none; appearance: none; -webkit-appearance: none; cursor: pointer; }
-  #gain::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: linear-gradient(#c3c5cc, #f0f0f3); }
-  #gain::-moz-range-track { height: 10px; border-radius: 5px; background: linear-gradient(#c3c5cc, #f0f0f3); }
-  #gain::-webkit-slider-thumb {
-    -webkit-appearance: none; width: 28px; height: 28px; margin-top: -9px; border: 4px solid transparent; border-radius: 50%;
-    background: linear-gradient(#ececef, #fff) padding-box, linear-gradient(#f4f4f6, #9a9ca5) border-box;
-    box-shadow: 0 1px 4px rgb(0 0 0 / .4);
+  .slider { display: block; width: 100%; height: 36px; margin: 0; background: none; appearance: none; -webkit-appearance: none; cursor: pointer; }
+  .slider::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; box-shadow: inset 2px 2px 4px var(--shade), inset -2px -2px 4px var(--light); }
+  .slider::-moz-range-track { height: 10px; border-radius: 5px; box-shadow: inset 2px 2px 4px var(--shade), inset -2px -2px 4px var(--light); }
+  .slider::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 26px; height: 26px; margin-top: -8px; border-radius: 50%;
+    background: var(--bg); box-shadow: -2px -2px 4px var(--light), 2px 2px 5px rgb(120 134 168 / .7);
   }
-  #gain::-moz-range-thumb {
-    box-sizing: border-box; width: 28px; height: 28px; border: 4px solid transparent; border-radius: 50%;
-    background: linear-gradient(#ececef, #fff) padding-box, linear-gradient(#f4f4f6, #9a9ca5) border-box;
-    box-shadow: 0 1px 4px rgb(0 0 0 / .4);
+  .slider::-moz-range-thumb {
+    width: 26px; height: 26px; border: 0; border-radius: 50%;
+    background: var(--bg); box-shadow: -2px -2px 4px var(--light), 2px 2px 5px rgb(120 134 168 / .7);
   }
-  #meter { height: 4px; border-radius: 2px; background: #e3e4e8; overflow: hidden; }
+  #editor { max-width: 1152px; margin: 0 auto 14px; font-size: .9375rem; }
+  #editor p { margin: 0; color: var(--muted); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+  #edit-name { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #trim { position: relative; height: 60px; margin: 14px 0 6px; border-radius: 14px; box-shadow: var(--pressed); }
+  #wave { position: absolute; left: 14px; top: 6px; width: calc(100% - 28px); height: 48px; }
+  /* Two sliders stacked; only their handles take touches. Handles are 28px wide, matching the waveform's inset. */
+  #trim input {
+    position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; background: none;
+    appearance: none; -webkit-appearance: none; pointer-events: none; border-radius: 14px;
+  }
+  #trim input::-webkit-slider-runnable-track { height: 60px; background: none; }
+  #trim input::-moz-range-track { height: 60px; background: none; }
+  #trim input::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 28px; height: 60px; pointer-events: auto; cursor: ew-resize; touch-action: none;
+    background: linear-gradient(var(--text), var(--text)) center / 4px 48px no-repeat;
+  }
+  #trim input::-moz-range-thumb {
+    width: 28px; height: 60px; border: 0; border-radius: 0; pointer-events: auto; cursor: ew-resize; touch-action: none;
+    background: linear-gradient(var(--text), var(--text)) center / 4px 48px no-repeat;
+  }
+  #sound-gain-row { margin-top: 10px; }
+  #sound-gain-row .slider { flex: 1; min-width: 0; }
+  #sound-gain-value { min-width: 3em; text-align: right; }
+  #editor[hidden], #edit-controls[hidden], #edit-hint[hidden] { display: none; }
+  #meter { height: 3px; border-radius: 2px; overflow: hidden; }
   #level { height: 100%; background: var(--red); transform: scaleX(0); transform-origin: left; }
-  #mic-error { margin: 0 auto 10px; max-width: 1168px; font-size: .9375rem; }
+  #mic-error { margin: 0 auto 12px; max-width: 1152px; font-size: .9375rem; }
   #mic-error:empty { display: none; }
 </style>
 </head>
 <body>
 <header hidden>
-  <a id="back" href="#">← Back</a>
+  <a id="back" class="small" href="#">← Back</a>
   <h1 id="title"></h1>
+  <button id="edit" class="small" type="button" aria-pressed="false">Edit</button>
 </header>
 <main id="grid"></main>
-<section id="dock" aria-label="Microphone">
+<section id="dock" aria-label="Controls">
+  <div id="editor" hidden>
+    <p id="edit-hint" role="status"></p>
+    <div id="edit-controls" hidden>
+      <div class="row">
+        <span id="edit-name"></span>
+        <button id="preview" class="small" type="button">Play</button>
+        <button id="reset" class="small" type="button">Reset</button>
+      </div>
+      <div id="trim">
+        <canvas id="wave" aria-hidden="true"></canvas>
+        <input id="trim-start" type="range" min="0" step="0.01" aria-label="Attack">
+        <input id="trim-end" type="range" min="0" step="0.01" aria-label="Cutoff">
+      </div>
+      <div class="row">
+        <span>Attack <output id="start-value" for="trim-start"></output></span>
+        <span>Cutoff <output id="end-value" for="trim-end"></output></span>
+      </div>
+      <div id="sound-gain-row" class="row">
+        <label for="sound-gain">Sound gain</label>
+        <input id="sound-gain" class="slider" type="range" min="0" max="200" step="5">
+        <output id="sound-gain-value" for="sound-gain"></output>
+      </div>
+    </div>
+  </div>
   <p id="mic-error" class="warning" role="alert"></p>
-  <div>
+  <div id="mic-bar">
     <button id="mic" type="button" aria-pressed="false">Mic off</button>
     <div id="gain-control">
       <label for="gain">Mic gain <output id="gain-value" for="gain"></output></label>
-      <input id="gain" type="range" min="0" max="300" step="5" value="100">
+      <input id="gain" class="slider" type="range" min="0" max="300" step="5" value="100">
       <div id="meter" aria-hidden="true"><div id="level"></div></div>
     </div>
   </div>
@@ -126,7 +172,7 @@
 const grid = document.getElementById('grid');
 const title = document.getElementById('title');
 const header = document.querySelector('header');
-const playing = new Set();
+const playing = new Set(); // stop functions of sounds that are playing
 let library = { categories: [] };
 
 // --- Audio mixer -----------------------------------------------------------
@@ -146,6 +192,12 @@ function getMixer() {
   if (mixer.ctx.state !== 'running') mixer.ctx.resume().catch(() => {});
   return mixer;
 }
+
+// iOS: play even with the ringer switched to silent, but allow recording while the mic is on.
+function setAudioSession(type) {
+  if (navigator.audioSession) navigator.audioSession.type = type;
+}
+setAudioSession('playback');
 
 function dipSounds(on) {
   const { ctx, sounds } = getMixer();
@@ -170,6 +222,7 @@ function showMic(state) {
 function micOff() {
   micRequest++;
   showMic('off');
+  setAudioSession('playback');
   if (!mic) return;
   mic.stream.getTracks().forEach((t) => t.stop());
   mic.nodes.forEach((n) => n.disconnect());
@@ -187,6 +240,7 @@ async function micOn() {
   }
   const { ctx } = getMixer();
   showMic('starting');
+  setAudioSession('play-and-record');
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({
@@ -196,6 +250,7 @@ async function micOn() {
   } catch (err) {
     if (request !== micRequest) return;
     showMic('off');
+    setAudioSession('playback');
     micError.textContent = {
       NotAllowedError: 'Mic access is blocked. Allow it in your browser settings, then try again.',
       NotFoundError: 'No microphone found.',
@@ -246,8 +301,6 @@ updateGain();
 showMic('off');
 
 // --- Pages -----------------------------------------------------------------
-const hue = (i) => (45 + i * 67) % 360;
-
 function el(tag, className, text) {
   const node = document.createElement(tag);
   node.className = className;
@@ -255,73 +308,288 @@ function el(tag, className, text) {
   return node;
 }
 
-function categoryPad(category, i) {
+function categoryPad(category) {
   const pad = el('a', 'pad');
   pad.href = '#' + encodeURIComponent(category.id);
-  pad.style.setProperty('--hue', hue(i));
-  const n = category.sounds.length;
-  pad.append(el('span', '', category.name), el('small', '', `${n} sound${n === 1 ? '' : 's'}`));
+  pad.append(el('span', '', category.name));
   return pad;
 }
 
-function soundPad(sound, categoryIndex) {
+// --- Sounds ----------------------------------------------------------------
+// Edits live in this browser: { [sound url]: { start, end, gain } }.
+// start and end are seconds; a missing end means the end of the file.
+const MIN_LENGTH = 0.05;
+const FADE = 0.005; // hides the click when a trim cuts mid-wave
+let edits = {};
+try { edits = JSON.parse(localStorage.getItem('soundEdits')) ?? {}; } catch {}
+
+function getEdit(url, duration) {
+  const { start = 0, end = duration, gain = 1 } = edits[url] ?? {};
+  const safeEnd = Math.max(Math.min(end, duration), Math.min(MIN_LENGTH, duration));
+  return { start: Math.max(0, Math.min(start, safeEnd - MIN_LENGTH)), end: safeEnd, gain };
+}
+
+function saveEdit(url, edit) {
+  if (edit) edits[url] = edit;
+  else delete edits[url];
+  try { localStorage.setItem('soundEdits', JSON.stringify(edits)); } catch {}
+}
+
+const buffers = new Map(); // url -> promise of decoded audio
+function loadSound(url) {
+  if (!buffers.has(url)) {
+    const { ctx } = getMixer();
+    const promise = fetch(url).then((res) => {
+      if (!res.ok) throw new Error(res.status);
+      return res.arrayBuffer();
+    }).then((data) => ctx.decodeAudioData(data));
+    promise.catch(() => buffers.delete(url)); // so the next tap retries
+    buffers.set(url, promise);
+  }
+  return buffers.get(url);
+}
+
+function soundPad(sound) {
   const pad = el('button', 'pad');
   pad.type = 'button';
-  pad.style.setProperty('--hue', hue(categoryIndex));
   const status = el('small', '');
   status.setAttribute('role', 'status');
   pad.append(el('span', '', sound.title), status, el('i', ''));
 
-  let audio;
-  const stop = () => {
-    audio.pause();
+  let voice = null; // { source, gain } while playing
+  const item = { sound, pad };
+
+  const stop = item.stop = () => {
+    if (voice?.source) {
+      voice.source.onended = null;
+      voice.source.stop();
+      voice.gain.disconnect();
+    }
+    voice = null;
     playing.delete(stop);
     pad.classList.remove('playing');
     pad.style.removeProperty('--progress');
+    if (selected === item) previewButton.textContent = 'Play';
   };
 
-  pad.onclick = async () => {
-    if (playing.has(stop)) return stop();
-    const { ctx, sounds } = getMixer();
-    if (!audio) {
-      audio = new Audio(sound.url);
-      ctx.createMediaElementSource(audio).connect(sounds);
-      audio.onended = stop;
-      audio.ontimeupdate = () => {
-        if (playing.has(stop) && audio.duration) {
-          pad.style.setProperty('--progress', audio.currentTime / audio.duration);
-        }
-      };
-    }
+  item.play = async () => {
+    stop();
+    const current = voice = {};
     status.textContent = '';
     playing.add(stop);
     pad.classList.add('playing');
-    audio.currentTime = 0;
+    if (selected === item) previewButton.textContent = 'Stop';
+
+    const { ctx, sounds } = getMixer();
+    let buffer;
     try {
-      await audio.play();
-    } catch (err) {
-      if (err.name === 'AbortError') return; // stopped before it started
+      buffer = await loadSound(sound.url);
+    } catch {
+      if (voice !== current) return;
       stop();
-      audio = null;
       status.textContent = "Couldn't play";
+      return;
     }
+    if (voice !== current) return; // stopped while loading
+
+    const { start, end, gain } = getEdit(sound.url, buffer.duration);
+    const length = end - start;
+    const source = new AudioBufferSourceNode(ctx, { buffer });
+    const fade = ctx.createGain();
+    current.source = source;
+    current.gain = new GainNode(ctx, { gain });
+    source.connect(fade).connect(current.gain).connect(sounds);
+
+    const now = ctx.currentTime;
+    if (start > 0) {
+      fade.gain.setValueAtTime(0, now);
+      fade.gain.linearRampToValueAtTime(1, now + FADE);
+    }
+    if (end < buffer.duration) {
+      fade.gain.setValueAtTime(1, now + length - FADE);
+      fade.gain.linearRampToValueAtTime(0, now + length);
+    }
+    source.onended = stop;
+    source.start(now, start, length);
+
+    (function drawProgress() {
+      if (voice !== current) return;
+      pad.style.setProperty('--progress', Math.min(1, (ctx.currentTime - now) / length));
+      requestAnimationFrame(drawProgress);
+    })();
   };
+
+  item.toggle = () => (voice ? stop() : item.play());
+  item.isPlaying = () => !!voice;
+  item.setGain = (value) => voice?.gain?.gain.setTargetAtTime(value, mixer.ctx.currentTime, 0.02);
+  pad.onclick = () => (editing ? select(item) : item.toggle());
   return pad;
 }
 
+// --- Sound editor ----------------------------------------------------------
+const editButton = document.getElementById('edit');
+const editor = document.getElementById('editor');
+const editHint = document.getElementById('edit-hint');
+const editControls = document.getElementById('edit-controls');
+const previewButton = document.getElementById('preview');
+const trimStart = document.getElementById('trim-start');
+const trimEnd = document.getElementById('trim-end');
+const soundGain = document.getElementById('sound-gain');
+const wave = document.getElementById('wave');
+let editing = false;
+let selected = null; // the pad being edited
+let selectedBuffer = null; // its audio, once loaded
+
+function setEditing(on) {
+  editing = on;
+  editButton.textContent = on ? 'Done' : 'Edit';
+  editButton.setAttribute('aria-pressed', on);
+  editor.hidden = !on;
+  select(null);
+}
+
+async function select(item) {
+  if (item && item === selected) return;
+  selected?.stop();
+  selected?.pad.classList.remove('selected');
+  selected = item;
+  selectedBuffer = null;
+  editControls.hidden = true;
+  editHint.hidden = false;
+  editHint.textContent = item ? 'Loading…' : 'Tap a sound to edit it.';
+  if (!item) return;
+  item.stop();
+  item.pad.classList.add('selected');
+
+  let buffer;
+  try {
+    buffer = await loadSound(item.sound.url);
+  } catch {
+    if (selected === item) editHint.textContent = "Couldn't load this sound.";
+    return;
+  }
+  if (selected !== item) return;
+  selectedBuffer = buffer;
+  document.getElementById('edit-name').textContent = item.sound.title;
+  editHint.hidden = true;
+  editControls.hidden = false;
+  showEdit();
+  requestAnimationFrame(() => item.pad.scrollIntoView({ block: 'nearest' }));
+}
+
+// Put the saved values on the sliders.
+function showEdit() {
+  const { duration } = selectedBuffer;
+  const { start, end, gain } = getEdit(selected.sound.url, duration);
+  trimStart.max = trimEnd.max = duration;
+  trimStart.step = trimEnd.step = 'any';
+  trimStart.value = start;
+  trimEnd.value = end;
+  soundGain.value = gain * 100;
+  showEditLabels();
+}
+
+function showEditLabels() {
+  const { duration } = selectedBuffer;
+  const start = Number(trimStart.value);
+  const end = Number(trimEnd.value);
+  const startText = `${start.toFixed(2)}s`;
+  const endText = `${end.toFixed(2)}s`;
+  document.getElementById('start-value').textContent = startText;
+  document.getElementById('end-value').textContent = endText;
+  trimStart.setAttribute('aria-valuetext', startText);
+  trimEnd.setAttribute('aria-valuetext', endText);
+  document.getElementById('sound-gain-value').textContent = `${soundGain.value}%`;
+  // When the handles meet, keep the one that still has room to move on top.
+  trimStart.style.zIndex = start > duration / 2 ? 1 : 0;
+  drawWave(start / duration, end / duration);
+}
+
+function drawWave(from, to) {
+  const scale = devicePixelRatio || 1;
+  const width = wave.width = Math.round(wave.clientWidth * scale);
+  const height = wave.height = Math.round(wave.clientHeight * scale);
+  const g = wave.getContext('2d');
+  const data = selectedBuffer.getChannelData(0);
+  const bar = 3 * scale;
+  const count = Math.floor(width / bar);
+  if (!count) return;
+  if (selectedBuffer.peaks?.length !== count) {
+    const size = data.length / count;
+    const peaks = Array.from({ length: count }, (_, i) => {
+      let peak = 0;
+      for (let j = Math.floor(i * size); j < (i + 1) * size; j++) peak = Math.max(peak, Math.abs(data[j] ?? 0));
+      return peak;
+    });
+    const loudest = Math.max(...peaks) || 1;
+    selectedBuffer.peaks = peaks.map((p) => p / loudest);
+  }
+  g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--muted');
+  selectedBuffer.peaks.forEach((peak, i) => {
+    const at = (i + 0.5) / count;
+    g.globalAlpha = at >= from && at <= to ? 0.75 : 0.2;
+    const tall = Math.max(scale, peak * height);
+    g.fillRect(i * bar, (height - tall) / 2, bar - scale, tall);
+  });
+}
+
+function storeEdit() {
+  const { duration } = selectedBuffer;
+  const start = Number(trimStart.value);
+  const end = Number(trimEnd.value);
+  const gain = soundGain.value / 100;
+  const trimmedEnd = end < duration - 0.005;
+  const changed = start > 0 || trimmedEnd || gain !== 1;
+  saveEdit(selected.sound.url, changed ? { start, gain, ...(trimmedEnd && { end }) } : null);
+  showEditLabels();
+}
+
+const gap = () => Math.min(MIN_LENGTH, selectedBuffer.duration);
+trimStart.oninput = () => {
+  trimStart.value = Math.min(trimStart.value, trimEnd.value - gap());
+  storeEdit();
+};
+trimEnd.oninput = () => {
+  trimEnd.value = Math.max(trimEnd.value, Number(trimStart.value) + gap());
+  storeEdit();
+};
+// If it's playing when a handle is released, replay with the new trim.
+trimStart.onchange = trimEnd.onchange = () => { if (selected.isPlaying()) selected.play(); };
+soundGain.oninput = () => {
+  storeEdit();
+  selected.setGain(soundGain.value / 100);
+};
+previewButton.onclick = () => selected.toggle();
+document.getElementById('reset').onclick = () => {
+  saveEdit(selected.sound.url, null);
+  showEdit();
+  selected.setGain(1);
+  trimStart.onchange();
+};
+editButton.onclick = () => setEditing(!editing);
+addEventListener('resize', () => { if (selectedBuffer) showEditLabels(); });
+
+// Keep the last row of buttons clear of the dock, whatever its height.
+const dock = document.getElementById('dock');
+new ResizeObserver(() => {
+  document.documentElement.style.setProperty('--dock-height', `${dock.offsetHeight}px`);
+}).observe(dock);
+
 function render() {
   for (const stop of [...playing]) stop();
+  setEditing(false);
   let id = '';
   try { id = decodeURIComponent(location.hash.slice(1)); } catch {}
-  const index = library.categories.findIndex((c) => c.id === id);
-  const category = library.categories[index];
+  const category = library.categories.find((c) => c.id === id);
 
   header.hidden = !category;
+  editButton.hidden = !category?.sounds.length;
+  grid.className = category ? 'sounds' : 'categories';
   title.textContent = category ? category.name : '';
   document.title = category ? `${category.name} · Sound Board` : 'Sound Board';
 
   const items = category
-    ? category.sounds.map((s) => soundPad(s, index))
+    ? category.sounds.map(soundPad)
     : library.categories.map(categoryPad);
   if (!items.length) {
     items.push(el('p', 'note', category
