@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sound Board</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: dark; --bg: #17181c; --text: #f4f3ef; --muted: #a5a6ad; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100dvh; background: var(--bg); color: var(--text);
+    font: 600 1.0625rem/1.25 ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
+  }
+  header {
+    position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 14px;
+    padding: calc(12px + env(safe-area-inset-top)) 16px 12px;
+    background: var(--bg); border-bottom: 1px solid #2d2f36;
+  }
+  h1 { margin: 0; min-width: 0; font-size: 1.375rem; line-height: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #back {
+    flex: none; min-height: 44px; padding: 10px 18px; border-radius: 10px;
+    background: #2d2f36; color: inherit; text-decoration: none;
+  }
+  #back[hidden] { display: none; }
+  main {
+    display: grid; gap: 14px; max-width: 1200px; margin: 0 auto;
+    grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
+    padding: 18px 16px calc(24px + env(safe-area-inset-bottom));
+  }
+  .pad {
+    --c: hsl(var(--hue) 75% 68%);
+    position: relative; overflow: hidden; display: flex; flex-direction: column;
+    justify-content: space-between; gap: 10px; min-height: 120px; padding: 14px;
+    border: 0; border-radius: 14px; background: var(--c); color: #17181c;
+    box-shadow: 0 5px 0 hsl(var(--hue) 45% 42%);
+    font: inherit; text-align: left; text-decoration: none; overflow-wrap: anywhere;
+    cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  }
+  .pad:active, .pad.playing { transform: translateY(4px); box-shadow: 0 1px 0 hsl(var(--hue) 45% 42%); }
+  .pad small { font-size: .875rem; font-weight: 500; }
+  .pad.playing { outline: 3px solid var(--text); outline-offset: 2px; }
+  .pad i {
+    position: absolute; inset: auto 0 0; height: 8px; background: #17181c;
+    transform: scaleX(var(--progress, 0)); transform-origin: left;
+  }
+  :focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+  .note { grid-column: 1 / -1; margin: 0; color: var(--muted); font-weight: 500; line-height: 1.5; }
+  .warning { color: #ffc46b; }
+</style>
+</head>
+<body>
+<header>
+  <a id="back" href="#">← Back</a>
+  <h1 id="title">Sound Board</h1>
+</header>
+<main id="grid"></main>
+
+<script>
+const grid = document.getElementById('grid');
+const title = document.getElementById('title');
+const back = document.getElementById('back');
+const playing = new Set();
+let library = { categories: [] };
+
+const hue = (i) => (45 + i * 67) % 360;
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+function categoryPad(category, i) {
+  const pad = el('a', 'pad');
+  pad.href = '#' + encodeURIComponent(category.id);
+  pad.style.setProperty('--hue', hue(i));
+  const n = category.sounds.length;
+  pad.append(el('span', '', category.name), el('small', '', `${n} sound${n === 1 ? '' : 's'}`));
+  return pad;
+}
+
+function soundPad(sound, categoryIndex) {
+  const pad = el('button', 'pad');
+  pad.type = 'button';
+  pad.style.setProperty('--hue', hue(categoryIndex));
+  const status = el('small', '');
+  status.setAttribute('role', 'status');
+  pad.append(el('span', '', sound.title), status, el('i', ''));
+
+  let audio;
+  const stop = () => {
+    audio.pause();
+    playing.delete(stop);
+    pad.classList.remove('playing');
+    pad.style.removeProperty('--progress');
+  };
+
+  pad.onclick = async () => {
+    if (playing.has(stop)) return stop();
+    if (!audio) {
+      audio = new Audio(sound.url);
+      audio.onended = stop;
+      audio.ontimeupdate = () => {
+        if (playing.has(stop) && audio.duration) {
+          pad.style.setProperty('--progress', audio.currentTime / audio.duration);
+        }
+      };
+    }
+    status.textContent = '';
+    playing.add(stop);
+    pad.classList.add('playing');
+    audio.currentTime = 0;
+    try {
+      await audio.play();
+    } catch (err) {
+      if (err.name === 'AbortError') return; // stopped before it started
+      stop();
+      audio = null;
+      status.textContent = "Couldn't play";
+    }
+  };
+  return pad;
+}
+
+function render() {
+  for (const stop of [...playing]) stop();
+  let id = '';
+  try { id = decodeURIComponent(location.hash.slice(1)); } catch {}
+  const index = library.categories.findIndex((c) => c.id === id);
+  const category = library.categories[index];
+
+  back.hidden = !category;
+  title.textContent = category ? category.name : 'Sound Board';
+  document.title = category ? `${category.name} · Sound Board` : 'Sound Board';
+
+  const items = category
+    ? category.sounds.map((s) => soundPad(s, index))
+    : library.categories.map(categoryPad);
+  if (!items.length) {
+    items.push(el('p', 'note', category
+      ? 'No sounds here yet. Add .mp3 files to this folder and refresh.'
+      : 'No categories yet. Add a folder of .mp3 files to the sounds folder and refresh.'));
+  }
+  if (library.warning) items.unshift(el('p', 'note warning', library.warning));
+  grid.replaceChildren(...items);
+  scrollTo(0, 0);
+}
+
+async function start() {
+  try {
+    const res = await fetch('/api/library');
+    if (!res.ok) throw new Error(res.status);
+    library = await res.json();
+  } catch {
+    grid.replaceChildren(el('p', 'note warning', "Couldn't load your sounds. Check that the server is running, then refresh."));
+    back.hidden = true;
+    return;
+  }
+  render();
+  addEventListener('hashchange', render);
+}
+start();
+</script>
+</body>
+</html>
