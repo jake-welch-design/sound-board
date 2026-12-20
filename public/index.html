@@ -26,7 +26,7 @@
   main {
     display: grid; gap: 14px; max-width: 1200px; margin: 0 auto;
     grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
-    padding: 18px 16px calc(24px + env(safe-area-inset-bottom));
+    padding: 18px 16px calc(130px + env(safe-area-inset-bottom));
   }
   .pad {
     --c: hsl(var(--hue) 75% 68%);
@@ -47,6 +47,24 @@
   :focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
   .note { grid-column: 1 / -1; margin: 0; color: var(--muted); font-weight: 500; line-height: 1.5; }
   .warning { color: #ffc46b; }
+  #dock {
+    position: fixed; inset: auto 0 0; z-index: 1; background: var(--bg); border-top: 1px solid #2d2f36;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  }
+  #dock > div { display: flex; align-items: center; gap: 18px; max-width: 1168px; margin: 0 auto; }
+  #mic {
+    flex: none; width: 112px; min-height: 56px; border: 0; border-radius: 12px;
+    background: #2d2f36; color: inherit; font: inherit; cursor: pointer;
+    touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  }
+  #mic[aria-pressed="true"] { background: #ff5a4f; color: #17181c; }
+  #gain-control { flex: 1; min-width: 0; max-width: 420px; font-size: .9375rem; }
+  #gain-control label { display: flex; justify-content: space-between; }
+  #gain { display: block; width: 100%; height: 28px; margin: 0; accent-color: #ff5a4f; }
+  #meter { height: 4px; border-radius: 2px; background: #2d2f36; overflow: hidden; }
+  #level { height: 100%; background: #ff5a4f; transform: scaleX(0); transform-origin: left; }
+  #mic-error { margin: 0 auto 10px; max-width: 1168px; font-size: .9375rem; }
+  #mic-error:empty { display: none; }
 </style>
 </head>
 <body>
@@ -55,6 +73,17 @@
   <h1 id="title">Sound Board</h1>
 </header>
 <main id="grid"></main>
+<section id="dock" aria-label="Microphone">
+  <p id="mic-error" class="warning" role="alert"></p>
+  <div>
+    <button id="mic" type="button" aria-pressed="false">Mic off</button>
+    <div id="gain-control">
+      <label for="gain">Mic gain <output id="gain-value" for="gain"></output></label>
+      <input id="gain" type="range" min="0" max="300" step="5" value="100">
+      <div id="meter" aria-hidden="true"><div id="level"></div></div>
+    </div>
+  </div>
+</section>
 
 <script>
 const grid = document.getElementById('grid');
@@ -63,6 +92,123 @@ const back = document.getElementById('back');
 const playing = new Set();
 let library = { categories: [] };
 
+// --- Audio mixer -----------------------------------------------------------
+// Sounds go through one shared gain so the mic can dip them all. (iOS ignores
+// audio.volume, so this has to be Web Audio.)
+const DIP_LEVEL = 0.15; // sound volume while the mic is on
+let mixer;
+
+// Call from a tap: browsers keep audio suspended until the user interacts.
+function getMixer() {
+  if (!mixer) {
+    const ctx = new AudioContext({ latencyHint: 'interactive' });
+    const sounds = ctx.createGain();
+    sounds.connect(ctx.destination);
+    mixer = { ctx, sounds };
+  }
+  if (mixer.ctx.state !== 'running') mixer.ctx.resume().catch(() => {});
+  return mixer;
+}
+
+function dipSounds(on) {
+  const { ctx, sounds } = getMixer();
+  sounds.gain.setTargetAtTime(on ? DIP_LEVEL : 1, ctx.currentTime, on ? 0.05 : 0.2);
+}
+
+// --- Microphone ------------------------------------------------------------
+const micButton = document.getElementById('mic');
+const micError = document.getElementById('mic-error');
+const gainSlider = document.getElementById('gain');
+const gainValue = document.getElementById('gain-value');
+const level = document.getElementById('level');
+let mic = null; // { stream, nodes, gain } while live
+let micRequest = 0; // bumped on every toggle so a late permission reply is ignored
+
+function showMic(state) {
+  micButton.textContent = { off: 'Mic off', starting: 'Starting…', on: 'Mic on' }[state];
+  micButton.setAttribute('aria-pressed', state === 'on');
+  micButton.dataset.state = state;
+}
+
+function micOff() {
+  micRequest++;
+  showMic('off');
+  if (!mic) return;
+  mic.stream.getTracks().forEach((t) => t.stop());
+  mic.nodes.forEach((n) => n.disconnect());
+  mic = null;
+  level.style.transform = '';
+  dipSounds(false);
+}
+
+async function micOn() {
+  const request = ++micRequest;
+  micError.textContent = '';
+  if (!navigator.mediaDevices) {
+    micError.textContent = 'The mic only works over https or on localhost.';
+    return;
+  }
+  const { ctx } = getMixer();
+  showMic('starting');
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      // Echo cancellation reduces feedback squeal. Auto gain would fight the slider.
+      audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false },
+    });
+  } catch (err) {
+    if (request !== micRequest) return;
+    showMic('off');
+    micError.textContent = {
+      NotAllowedError: 'Mic access is blocked. Allow it in your browser settings, then try again.',
+      NotFoundError: 'No microphone found.',
+    }[err.name] ?? "Couldn't start the mic. Another app may be using it.";
+    return;
+  }
+  if (request !== micRequest) return stream.getTracks().forEach((t) => t.stop());
+
+  const source = ctx.createMediaStreamSource(stream);
+  const gain = ctx.createGain();
+  gain.gain.value = gainSlider.value / 100;
+  const limiter = new DynamicsCompressorNode(ctx, { threshold: -6, knee: 0, ratio: 20, attack: 0.002, release: 0.1 });
+  const analyser = ctx.createAnalyser();
+  source.connect(gain).connect(limiter).connect(ctx.destination);
+  gain.connect(analyser);
+  const live = { stream, gain, nodes: [source, gain, limiter, analyser] };
+  mic = live;
+  stream.getTracks()[0].onended = () => { // unplugged, or access revoked
+    if (mic !== live) return;
+    micOff();
+    micError.textContent = 'The mic was disconnected.';
+  };
+  showMic('on');
+  dipSounds(true);
+
+  const samples = new Float32Array(analyser.fftSize);
+  (function drawLevel() {
+    if (mic !== live) return;
+    analyser.getFloatTimeDomainData(samples);
+    const peak = samples.reduce((max, s) => Math.max(max, Math.abs(s)), 0);
+    level.style.transform = `scaleX(${Math.min(1, peak)})`;
+    requestAnimationFrame(drawLevel);
+  })();
+}
+
+function updateGain() {
+  gainValue.textContent = `${gainSlider.value}%`;
+  if (mic) mic.gain.gain.setTargetAtTime(gainSlider.value / 100, mixer.ctx.currentTime, 0.02);
+}
+
+micButton.onclick = () => (micButton.dataset.state === 'off' ? micOn() : micOff());
+gainSlider.oninput = () => {
+  updateGain();
+  try { localStorage.setItem('micGain', gainSlider.value); } catch {}
+};
+try { gainSlider.value = localStorage.getItem('micGain') ?? 100; } catch {}
+updateGain();
+showMic('off');
+
+// --- Pages -----------------------------------------------------------------
 const hue = (i) => (45 + i * 67) % 360;
 
 function el(tag, className, text) {
@@ -99,8 +245,10 @@ function soundPad(sound, categoryIndex) {
 
   pad.onclick = async () => {
     if (playing.has(stop)) return stop();
+    const { ctx, sounds } = getMixer();
     if (!audio) {
       audio = new Audio(sound.url);
+      ctx.createMediaElementSource(audio).connect(sounds);
       audio.onended = stop;
       audio.ontimeupdate = () => {
         if (playing.has(stop) && audio.duration) {

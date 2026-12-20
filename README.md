@@ -23,6 +23,16 @@ Map folder names to display names in `categories.json`:
 Categories appear in the order listed. Folders that aren't listed come after,
 alphabetically, under their folder name.
 
+## Microphone
+
+The bar at the bottom of every page turns the mic on and off. While it's on, your
+voice plays through the speakers and all sounds dip to 15% (`DIP_LEVEL` in
+`public/index.html`). Mic gain goes from 0 to 300% and is remembered.
+
+If you hear squealing, the mic is picking up the speakers: lower the gain, move
+the mic away, or use headphones. Browsers only allow the mic over https or on
+localhost, so it works on GitHub Pages but not at a local network address.
+
 ## Publishing to GitHub Pages
 
 One-time setup: push this project to a GitHub repo with a `main` branch, then in
