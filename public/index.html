@@ -24,7 +24,7 @@
     background: var(--bg); box-shadow: 0 8px 10px var(--bg);
   }
   header[hidden] { display: none; }
-  h1 { margin: 0; min-width: 0; font-size: 1.125rem; font-weight: 600; line-height: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  h1 { flex: 1; margin: 0; min-width: 0; font-size: 1.125rem; font-weight: 600; line-height: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   /* Everything is the page color; light and shadow alone make the shapes. */
   .pad, #mic, .small {
@@ -36,7 +36,6 @@
 
   .small { position: relative; flex: none; padding: 6px 14px; border-radius: 16px; font-size: .875rem; line-height: 20px; }
   .small::after { content: ""; position: absolute; inset: -6px; } /* finger-sized tap area */
-  #edit { margin-left: auto; }
   main {
     display: grid; gap: 28px 24px; max-width: 1200px; margin: 0 auto;
     grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr));
@@ -129,6 +128,7 @@
 <header hidden>
   <a id="back" class="small" href="#">← Back</a>
   <h1 id="title"></h1>
+  <button id="stop" class="small" type="button" hidden>Stop</button>
   <button id="edit" class="small" type="button" aria-pressed="false">Edit</button>
 </header>
 <main id="grid"></main>
@@ -173,6 +173,7 @@ const grid = document.getElementById('grid');
 const title = document.getElementById('title');
 const header = document.querySelector('header');
 const playing = new Set(); // stop functions of sounds that are playing
+const stopButton = document.getElementById('stop');
 let library = { categories: [] };
 
 // --- Audio mixer -----------------------------------------------------------
@@ -183,6 +184,7 @@ let mixer;
 
 // Call from a tap: browsers keep audio suspended until the user interacts.
 function getMixer() {
+  if (mixer && ['interrupted', 'closed'].includes(mixer.ctx.state)) resetAudio();
   if (!mixer) {
     const ctx = new AudioContext({ latencyHint: 'interactive' });
     const sounds = ctx.createGain();
@@ -193,6 +195,35 @@ function getMixer() {
   return mixer;
 }
 
+function stopSounds() {
+  for (const stop of [...playing]) stop();
+}
+
+// Throw the audio context away; the next tap makes a fresh one.
+function resetAudio() {
+  stopSounds();
+  if (mic) micOff();
+  const old = mixer;
+  mixer = null;
+  old?.ctx.close().catch(() => {});
+}
+
+// iOS cuts off audio when you leave the app, and the old context can stay silent
+// after you return, even while reporting that it's running. So replace it on
+// return, unless something is still audibly going (e.g. a desktop tab switch).
+async function checkAudioOnReturn() {
+  if (document.visibilityState !== 'visible' || !mixer) return;
+  if (!mic && !playing.size) return resetAudio();
+  const { ctx } = mixer;
+  const before = ctx.currentTime;
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  if (mixer?.ctx !== ctx) return;
+  const stalled = ctx.state !== 'running' || ctx.currentTime === before;
+  if (stalled || mic?.stream.getTracks()[0].muted) resetAudio();
+}
+document.addEventListener('visibilitychange', checkAudioOnReturn);
+addEventListener('pageshow', (e) => { if (e.persisted) checkAudioOnReturn(); });
+
 // iOS: play even with the ringer switched to silent, but allow recording while the mic is on.
 function setAudioSession(type) {
   if (navigator.audioSession) navigator.audioSession.type = type;
@@ -200,7 +231,7 @@ function setAudioSession(type) {
 setAudioSession('playback');
 
 function dipSounds(on) {
-  const { ctx, sounds } = getMixer();
+  const { ctx, sounds } = mixer;
   sounds.gain.setTargetAtTime(on ? DIP_LEVEL : 1, ctx.currentTime, on ? 0.05 : 0.2);
 }
 
@@ -238,7 +269,7 @@ async function micOn() {
     micError.textContent = 'The mic only works over https or on localhost.';
     return;
   }
-  const { ctx } = getMixer();
+  getMixer(); // unlock audio while we're still inside the tap
   showMic('starting');
   setAudioSession('play-and-record');
   let stream;
@@ -259,6 +290,7 @@ async function micOn() {
   }
   if (request !== micRequest) return stream.getTracks().forEach((t) => t.stop());
 
+  const { ctx } = getMixer();
   const source = ctx.createMediaStreamSource(stream);
   const gain = ctx.createGain();
   gain.gain.value = gainSlider.value / 100;
@@ -367,6 +399,7 @@ function soundPad(sound) {
     }
     voice = null;
     playing.delete(stop);
+    stopButton.hidden = !playing.size;
     pad.classList.remove('playing');
     pad.style.removeProperty('--progress');
     if (selected === item) previewButton.textContent = 'Play';
@@ -374,13 +407,14 @@ function soundPad(sound) {
 
   item.play = async () => {
     stop();
+    const { ctx, sounds } = getMixer();
     const current = voice = {};
     status.textContent = '';
     playing.add(stop);
+    stopButton.hidden = false;
     pad.classList.add('playing');
     if (selected === item) previewButton.textContent = 'Stop';
 
-    const { ctx, sounds } = getMixer();
     let buffer;
     try {
       buffer = await loadSound(sound.url);
@@ -566,6 +600,7 @@ document.getElementById('reset').onclick = () => {
   selected.setGain(1);
   trimStart.onchange();
 };
+stopButton.onclick = stopSounds;
 editButton.onclick = () => setEditing(!editing);
 addEventListener('resize', () => { if (selectedBuffer) showEditLabels(); });
 
@@ -576,7 +611,7 @@ new ResizeObserver(() => {
 }).observe(dock);
 
 function render() {
-  for (const stop of [...playing]) stop();
+  stopSounds();
   setEditing(false);
   let id = '';
   try { id = decodeURIComponent(location.hash.slice(1)); } catch {}
