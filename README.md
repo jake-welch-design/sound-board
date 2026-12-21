@@ -4,14 +4,14 @@ Run `npm start`, then open http://localhost:3000. Nothing to install besides Nod
 
 ## Adding sounds
 
-1. Drop a folder into `sounds/`. Each folder is a category.
+1. Drop a folder into `sounds/`. Each folder is a section of the page.
 2. Put `.mp3` files in it. Each file is a button, titled with its file name
    (underscores become spaces).
 3. Refresh the page.
 
-## Naming categories
+## Naming sections
 
-Map folder names to display names in `categories.json`:
+Map folder names to section headings in `categories.json`:
 
 ```json
 {
@@ -20,12 +20,12 @@ Map folder names to display names in `categories.json`:
 }
 ```
 
-Categories appear in the order listed. Folders that aren't listed come after,
-alphabetically, under their folder name.
+Sections appear in the order listed. Folders that aren't listed come after,
+alphabetically, under their folder name. Empty folders are hidden.
 
 ## Editing sounds
 
-Inside a category, tap **Edit** (top right), then a sound. Drag the two handles to
+Tap **Edit** (top right), then a sound. Drag the two handles to
 set where it starts (attack) and stops (cutoff), and set its gain. Tap **Done** to
 go back to playing. **Reset** undoes a sound's edits.
 
